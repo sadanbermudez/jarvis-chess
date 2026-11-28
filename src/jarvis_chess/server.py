@@ -92,7 +92,9 @@ def review_game(game: str = "0", seconds_per_move: float = 0.15, key_moments: in
 
 @mcp.tool()
 def analyse_position(fen: str, seconds: float = 1.0, lines: int = 3) -> str:
-    """Engine top lines, rule-computed facts (hanging pieces, pins, checks, mate in one, material)
+    """Engine top lines, rule-computed facts (hanging pieces, pieces that lose material to a capture
+    sequence, pins to the king and to more valuable pieces, overloaded defenders, checks, mate in
+    one, material)
     and the strategic picture (open files, passed, isolated and doubled pawns, outposts, bishop pair,
     king cover, development) for a FEN position."""
     with _lock:
@@ -106,7 +108,8 @@ def check_claims(fen: str, claims: list[dict]) -> str:
     """Verify claims about a position before saying them. Each claim is a dict, for example
     {"type":"hanging","square":"e5"}, {"type":"pinned","square":"c6"}, {"type":"mate_in_one","move":"Qh7#"},
     {"type":"best_move","move":"Nf3"}, {"type":"advantage","side":"white"}, {"type":"material","side":"black"},
-    {"type":"in_check"}, {"type":"attacked_by_cheaper","square":"d4"}. Returns a verdict per claim
+    {"type":"in_check"}, {"type":"attacked_by_cheaper","square":"d4"},
+    {"type":"loses_material","square":"e5"}, {"type":"overloaded","square":"d7"}. Returns a verdict per claim
     (true, false, or null when it cannot be checked) and the share that held."""
     board = chess.Board(fen)
     with _lock:

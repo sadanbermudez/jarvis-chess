@@ -106,3 +106,49 @@ def test_server_tools_with_pgn():
     assert "facts_before" in out["key_moments"][0]
     pos = json.loads(server.analyse_position(BACK_RANK, seconds=0.2, lines=2))
     assert pos["top_lines"][0]["line"] == "1. Ra8#"
+
+
+XRAY = "4r1k1/8/8/4n3/8/8/4R3/4R1K1 w - - 0 1"      # Ne5 defended once by Re8, attacked by doubled rooks
+PINNED_ATTACKER = "3k4/8/3b4/4N3/8/8/8/3R2K1 w - - 0 1"  # Bd6 is pinned to Kd8, so it cannot take Ne5
+REL_PIN = "4q1k1/8/2n5/1B6/8/8/8/6K1 w - - 0 1"     # Nc6 pinned to Qe8 by Bb5
+OVERLOAD = "7k/3q4/2n1n3/1B6/8/8/8/4R1K1 w - - 0 1"  # Qd7 alone defends Nc6 and Ne6, both attacked
+
+
+def test_exchange_counts_xray_attackers():
+    f = facts(chess.Board(XRAY))
+    assert f["hanging_pieces"] == [] and f["attacked_by_a_cheaper_piece"] == []
+    assert f["loses_material_to_capture"] == ["Black knight on e5: White wins 3 by capturing"]
+    assert analysis.see(chess.Board(XRAY), chess.E5) == 3
+
+
+def test_exchange_on_defended_piece_attacked_by_cheaper():
+    # Ne5 defended by d6, taken by d4: White wins knight for pawn, net 2
+    assert analysis.see(chess.Board(CHEAPER), chess.E5) == 2
+
+
+def test_pinned_attacker_does_not_make_a_piece_hang():
+    f = facts(chess.Board(PINNED_ATTACKER))
+    assert f["hanging_pieces"] == ["Black bishop on d6"]          # Rd1 takes it; the knight is safe
+    assert f["loses_material_to_capture"] == ["Black bishop on d6: White wins 3 by capturing"]
+    assert "bishop d6" in f["pinned_pieces"]
+
+
+def test_king_cannot_win_a_defended_piece():
+    assert analysis.see(chess.Board(KING_ONLY), chess.D2) == 0
+
+
+def test_relative_pin_and_overloaded_defender():
+    assert facts(chess.Board(REL_PIN))["pinned_to_a_more_valuable_piece"] == [
+        "Black knight on c6 pinned to the queen on e8 by the bishop on b5"]
+    f = facts(chess.Board(OVERLOAD))
+    assert f["overloaded_defenders"] == [
+        "Black queen on d7 is the only defender of: Black knight on c6; Black knight on e6"]
+
+
+def test_new_claim_types():
+    r = claims.check(chess.Board(XRAY), [{"type": "loses_material", "square": "e5"},
+                                         {"type": "loses_material", "square": "e2"}])
+    assert [x["verdict"] for x in r] == [True, False]
+    r = claims.check(chess.Board(OVERLOAD), [{"type": "overloaded", "square": "d7"},
+                                             {"type": "overloaded", "square": "c6"}])
+    assert [x["verdict"] for x in r] == [True, False]

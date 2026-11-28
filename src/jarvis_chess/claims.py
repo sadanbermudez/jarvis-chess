@@ -5,6 +5,8 @@ what turns "the AI explained the game" into a number: the share of its checkable
 hold. Claim types:
   {"type": "hanging", "square": "e5"}            a piece there is attacked and undefended
   {"type": "attacked_by_cheaper", "square": "d4"}
+  {"type": "loses_material", "square": "e5"}     taking on that square wins material (exchange counted out)
+  {"type": "overloaded", "square": "d7"}         the piece there is the only defender of two attacked pieces
   {"type": "pinned", "square": "c6"}             pinned to its own king
   {"type": "in_check"}
   {"type": "mate_in_one", "move": "Qh7#"}        optional move; without it, any mate in one
@@ -42,6 +44,14 @@ def check(board: chess.Board, claims: list[dict], engine: chess.engine.SimpleEng
                     pool = f["hanging_pieces"] if t == "hanging" else f["attacked_by_a_cheaper_piece"]
                     verdict = any(s.endswith(f"on {chess.square_name(sq)}") for s in pool)
                     why = "computed from attackers and defenders"
+            elif t in ("loses_material", "overloaded"):
+                sq = _square(c)
+                if board.piece_at(sq) is None:
+                    verdict, why = False, f"no piece on {chess.square_name(sq)}"
+                else:
+                    key = "loses_material_to_capture" if t == "loses_material" else "overloaded_defenders"
+                    hit = [x for x in f[key] if f" on {chess.square_name(sq)}" in x.split(":")[0].split(" is the")[0]]
+                    verdict, why = bool(hit), hit[0] if hit else "static exchange evaluation finds no such loss" if t == "loses_material" else "not the only defender of two attacked pieces"
             elif t == "pinned":
                 sq = _square(c)
                 piece = board.piece_at(sq)

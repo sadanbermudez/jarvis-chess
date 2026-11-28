@@ -57,29 +57,112 @@ def describe_score(score: chess.engine.PovScore) -> str:
     return f"{w.score() / 100:+.2f}"
 
 
+def _can_capture(board: chess.Board, frm: int, sq: int) -> bool:
+    """Could the piece on frm take on sq, ignoring whose turn it is? Absolutely pinned pieces may
+    only capture along the pin line, and a king may not capture into an attacked square."""
+    piece = board.piece_at(frm)
+    if board.is_pinned(piece.color, frm) and sq not in board.pin(piece.color, frm):
+        return False
+    if piece.piece_type == chess.KING:
+        b = board.copy(stack=False)
+        b.remove_piece_at(frm)
+        b.set_piece_at(sq, piece)
+        return not b.attackers(not piece.color, sq)
+    return True
+
+
+def see(board: chess.Board, sq: int) -> int:
+    """Static exchange evaluation: the material the opponent of the piece on sq wins by starting a
+    capture sequence there, each side taking with its cheapest piece and free to stop at any point.
+    0 means taking does not win material. Pieces behind the first attacker (x-rays) join in as the
+    line opens; pinned pieces and a king walking into a defended square do not take part."""
+    target = board.piece_at(sq)
+    if target is None or target.piece_type == chess.KING:
+        return 0
+    b = board.copy(stack=False)
+    side, on_square, gains = not target.color, VALUES[target.piece_type], []
+    while True:
+        cands = [a for a in b.attackers(side, sq) if _can_capture(b, a, sq)]
+        if not cands:
+            break
+        a = min(cands, key=lambda x: (b.piece_at(x).piece_type == chess.KING, VALUES[b.piece_at(x).piece_type]))
+        mover = b.piece_at(a)
+        gains.append(on_square)
+        b.remove_piece_at(a)
+        b.set_piece_at(sq, mover)
+        if mover.piece_type == chess.KING:
+            break
+        on_square, side = VALUES[mover.piece_type], not side
+    v = 0
+    for g in reversed(gains):
+        v = max(0, g - v)
+    return v
+
+
+def _relative_pins(board: chess.Board) -> list[str]:
+    """A piece that cannot move without exposing a more valuable piece (not the king) behind it on
+    the same line to a bishop, rook or queen."""
+    out = []
+    for s, slider in board.piece_map().items():
+        if slider.piece_type not in (chess.BISHOP, chess.ROOK, chess.QUEEN):
+            continue
+        for p in board.attacks(s):
+            front = board.piece_at(p)
+            if front is None or front.color == slider.color or front.piece_type == chess.KING:
+                continue
+            df = (chess.square_file(p) > chess.square_file(s)) - (chess.square_file(p) < chess.square_file(s))
+            dr = (chess.square_rank(p) > chess.square_rank(s)) - (chess.square_rank(p) < chess.square_rank(s))
+            f, r = chess.square_file(p) + df, chess.square_rank(p) + dr
+            while 0 <= f < 8 and 0 <= r < 8:
+                back = board.piece_at(chess.square(f, r))
+                if back is not None:
+                    if (back.color == front.color and back.piece_type != chess.KING
+                            and VALUES[back.piece_type] > VALUES[front.piece_type]):
+                        who = "White" if front.color else "Black"
+                        out.append(f"{who} {NAMES[front.piece_type]} on {chess.square_name(p)} pinned to the "
+                                   f"{NAMES[back.piece_type]} on {chess.square_name(chess.square(f, r))} by the "
+                                   f"{NAMES[slider.piece_type]} on {chess.square_name(s)}")
+                    break
+                f, r = f + df, r + dr
+    return sorted(out)
+
+
 def facts(board: chess.Board) -> dict:
     """What is true on the board right now, computed by the rules alone."""
     side = board.turn
-    hanging, attacked_by_lower, pinned = [], [], []
+    hanging, attacked_by_lower, pinned, loses = [], [], [], []
+    sole = {}                                   # defender square -> attacked pieces it alone defends
     for sq, piece in board.piece_map().items():
         if piece.piece_type == chess.KING:
             continue
         attackers = board.attackers(not piece.color, sq)
+        if board.is_pinned(piece.color, sq):
+            pinned.append(f"{NAMES[piece.piece_type]} {chess.square_name(sq)}")
         if not attackers:
-            if board.is_pinned(piece.color, sq):
-                pinned.append(f"{NAMES[piece.piece_type]} {chess.square_name(sq)}")
             continue
         who = "White" if piece.color else "Black"
         label = f"{who} {NAMES[piece.piece_type]} on {chess.square_name(sq)}"
-        if not board.attackers(piece.color, sq):
-            hanging.append(label)
+        gain = see(board, sq)
+        defenders = board.attackers(piece.color, sq)
+        able = [a for a in attackers if _can_capture(board, a, sq)]
+        if not defenders:
+            if able:
+                hanging.append(label)
         else:
             # A king can never capture a defended piece, so only other pieces can win material here.
-            capturers = [VALUES[board.piece_at(a).piece_type] for a in attackers if board.piece_at(a).piece_type != chess.KING]
+            capturers = [VALUES[board.piece_at(a).piece_type] for a in able if board.piece_at(a).piece_type != chess.KING]
             if capturers and min(capturers) < VALUES[piece.piece_type]:
                 attacked_by_lower.append(label)
-        if board.is_pinned(piece.color, sq):
-            pinned.append(f"{NAMES[piece.piece_type]} {chess.square_name(sq)}")
+            if len(defenders) == 1:
+                sole.setdefault(next(iter(defenders)), []).append(label)
+        if gain > 0:
+            loses.append(f"{label}: {'Black' if piece.color else 'White'} wins {gain} by capturing")
+    overloaded = []
+    for d, pieces in sorted(sole.items()):
+        if len(pieces) >= 2:
+            dp = board.piece_at(d)
+            overloaded.append(f"{'White' if dp.color else 'Black'} {NAMES[dp.piece_type]} on {chess.square_name(d)} "
+                              f"is the only defender of: " + "; ".join(sorted(pieces)))
     material = sum(VALUES[p.piece_type] * (1 if p.color else -1) for p in board.piece_map().values())
     mate_in_one = []
     for mv in board.legal_moves:
@@ -91,9 +174,12 @@ def facts(board: chess.Board) -> dict:
         "side_to_move": "White" if side else "Black",
         "in_check": board.is_check(),
         "material_white_minus_black": material,
-        "hanging_pieces": hanging,
-        "attacked_by_a_cheaper_piece": attacked_by_lower,
+        "hanging_pieces": sorted(hanging),
+        "attacked_by_a_cheaper_piece": sorted(attacked_by_lower),
+        "loses_material_to_capture": sorted(loses),
         "pinned_pieces": pinned,
+        "pinned_to_a_more_valuable_piece": _relative_pins(board),
+        "overloaded_defenders": overloaded,
         "mate_in_one_for_side_to_move": mate_in_one,
         "checks_available": [board.san(m) for m in board.legal_moves if board.gives_check(m)][:8],
         "legal_moves": board.legal_moves.count(),

@@ -8,8 +8,8 @@ calls a language model.
 
 Each move by the player gets the same grading as a review (Lichess's winning-chances method). A mistake or
 blunder also gets tags, each decided by the rules or the engine:
-- hung_piece:     after the move, one of the player's pieces can be taken for free or by a cheaper piece,
-                  and the engine's reply takes it
+- hung_piece:     after the move, one of the player's pieces (not a pawn) loses material to a capture
+                  sequence (static exchange evaluation), and the engine's reply takes it
 - allowed_mate:   after the move, the opponent has a forced mate
 - missed_mate:    before the move, the player had a forced mate and the move lets it go
 - missed_tactic:  the best move was a capture or a check, and the move played lost at least 0.2 of the
@@ -44,7 +44,7 @@ import chess.pgn
 from .analysis import MATE_CP, Analyst, cp_white, facts, grade, win_chances
 
 UA = {"User-Agent": "jarvis-chess/1.0 (github.com/sadanbermudez/jarvis-chess)"}
-VERSION = 1                                           # bump when the analysis changes, to redo cached games
+VERSION = 2                                           # bump when the analysis changes, to redo cached games
 
 
 def fetch(user: str, since_ms: int | None = None) -> list[dict]:
@@ -168,7 +168,7 @@ def analyse_game(engine: chess.engine.SimpleEngine, game: dict, user: str, nodes
         best_san = board.san(best) if best else None
         best_line = board.variation_san(before["pv"][:6]) if before.get("pv") else ""
         best_is_tactic = bool(best) and (board.is_capture(best) or board.gives_check(best))
-        hanging_before = {x for k in ("hanging_pieces", "attacked_by_a_cheaper_piece") for x in facts(board)[k]}
+        hanging_before = {x.split(":")[0] for x in facts(board)["loses_material_to_capture"]}
         board.push(mv)
         cp_before = cp_white(before["score"])
         if info is not None:
@@ -195,7 +195,7 @@ def analyse_game(engine: chess.engine.SimpleEngine, game: dict, user: str, nodes
                 tags.append("missed_mate")
             reply = info.get("pv", [None])[0] if info else None
             mine_color = chess.WHITE if white else chess.BLACK
-            now_hanging = {x for k in ("hanging_pieces", "attacked_by_a_cheaper_piece") for x in facts(board)[k]
+            now_hanging = {x.split(":")[0] for x in facts(board)["loses_material_to_capture"]
                            if x.startswith("White" if white else "Black")} - hanging_before
             if reply is not None and board.is_capture(reply):
                 target = board.piece_at(reply.to_square)

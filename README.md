@@ -16,8 +16,8 @@ Many projects pair an LLM with Stockfish to explain games. They share one weakne
 |---|---|
 | `recent_games` | Latest games from Lichess or Chess.com (public APIs, no token) |
 | `review_game` | Per-side average centipawn loss; inaccuracies, mistakes and blunders graded by Lichess's winning-chances method; key moments with move played, best move, best line and the facts of the position |
-| `analyse_position` | Top engine lines and rule-computed facts for a FEN: hanging pieces, pieces attacked by a cheaper piece, pins, checks, mate in one, material; plus the strategic picture (open files, passed, isolated and doubled pawns, outposts, bishop pair, king cover, development) |
-| `check_claims` | Verdicts on a commentator's claims (hanging, attacked by a cheaper piece, pinned, mate in one, best move, advantage, material, check) and the share that held |
+| `analyse_position` | Top engine lines and rule-computed facts for a FEN: hanging pieces, pieces attacked by a cheaper piece, pieces that lose material to a capture sequence (static exchange evaluation, x-rays counted), pins to the king and to a more valuable piece, overloaded defenders, checks, mate in one, material; plus the strategic picture (open files, passed, isolated and doubled pawns, outposts, bishop pair, king cover, development) |
+| `check_claims` | Verdicts on a commentator's claims (hanging, attacked by a cheaper piece, loses material, overloaded, pinned, mate in one, best move, advantage, material, check) and the share that held |
 | `my_patterns` | Where the player's mistakes repeat across all games: errors per 40 moves by phase and clock, error kinds, openings, time of day, tilt after a loss, and the report's age |
 | `drills` | The player's own worst mistakes as training positions, filterable by error kind, phase or opening, each with the facts and strategy of the position |
 
