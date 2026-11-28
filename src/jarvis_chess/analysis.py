@@ -45,6 +45,13 @@ def grade(drop: float) -> str | None:
     return None
 
 
+ACPL_CAP = 1000          # Lichess caps evaluations at +-1000 cp for average centipawn loss, so a mate counts as 1000
+
+
+def acpl_cap(cp: int) -> int:
+    return max(-ACPL_CAP, min(ACPL_CAP, cp))
+
+
 def cp_white(score: chess.engine.PovScore) -> int:
     return score.white().score(mate_score=MATE_CP)
 
@@ -185,7 +192,7 @@ def facts(board: chess.Board) -> dict:
         "pinned_to_a_more_valuable_piece": _relative_pins(board),
         "overloaded_defenders": overloaded,
         "mate_in_one_for_side_to_move": mate_in_one,
-        "checks_available": [board.san(m) for m in board.legal_moves if board.gives_check(m)][:8],
+        "checks_available": sorted(board.san(m) for m in board.legal_moves if board.gives_check(m)),
         "legal_moves": board.legal_moves.count(),
     }
 
@@ -240,7 +247,7 @@ class Analyst:
                 cp_after = MATE_CP if board.is_checkmate() and not board.turn else (-MATE_CP if board.is_checkmate() else 0)
             sign = 1 if mover == chess.WHITE else -1
             drop = max(0.0, win_chances(sign * cp_before) - win_chances(sign * cp_after))
-            loss[mover].append(max(0, sign * (cp_before - cp_after)) if abs(cp_before) < MATE_CP and abs(cp_after) < MATE_CP else 0)
+            loss[mover].append(max(0, sign * (acpl_cap(cp_before) - acpl_cap(cp_after))))
             moves.append({
                 "ply": len(moves) + 1, "move_number": (len(moves) // 2) + 1, "side": "White" if mover else "Black",
                 "played": san, "best": best_san, "best_line": best_line,

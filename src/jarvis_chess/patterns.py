@@ -14,10 +14,13 @@ blunder also gets tags, each decided by the rules or the engine:
 - missed_mate:    before the move, the player had a forced mate and the move lets it go
 - missed_tactic:  the best move was a capture or a check, and the move played lost at least 0.2 of the
                   player's winning chances
+- missed_material: a quiet best move whose line (four plies) wins at least a pawn's worth of material,
+                  and the player did not play it
 - threw_win:      the player was clearly winning before the move (winning chances at least 0.5)
 - time_trouble:   under 10% of the starting clock, or under 15 seconds, was left
-- allowed_tactic: the engine's reply is a capture or a check (and the error is not already hung_piece or
-                  allowed_mate): the move let the opponent strike
+- allowed_tactic: the engine's reply is a capture or a check and its forced line (four plies, ending after
+                  the player's own reply) wins at least a pawn's worth of material (and the error is not already
+                  hung_piece or allowed_mate): the move let the opponent strike
 - bad_capture:    the move played was a capture, and the engine preferred something else
 - pawn_push:      the move played was a pawn move (pawns never go back), and the engine's move was not
 - passive_king:   in the endgame, the engine's move was a king move and the move played was not
@@ -38,7 +41,6 @@ import argparse
 import io
 import json
 import re
-import urllib.request
 from collections import defaultdict
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -48,11 +50,12 @@ import chess
 import chess.engine
 import chess.pgn
 
-from .analysis import MATE_CP, Analyst, cp_white, facts, grade, win_chances
+from .analysis import MATE_CP, VALUES, Analyst, cp_white, facts, grade, win_chances
+from .sources import get as http_get
 from .strategy import king_cover
 
 UA = {"User-Agent": "jarvis-chess/1.0 (github.com/sadanbermudez/jarvis-chess)"}
-VERSION = 3                                           # bump when the analysis changes, to redo cached games
+VERSION = 5                                           # bump when the analysis changes, to redo cached games
 
 
 def fetch(user: str, since_ms: int | None = None) -> list[dict]:
@@ -60,9 +63,7 @@ def fetch(user: str, since_ms: int | None = None) -> list[dict]:
     url = f"https://lichess.org/api/games/user/{user}?clocks=true&opening=true&variant=standard"
     if since_ms:
         url += f"&since={since_ms + 1}"
-    req = urllib.request.Request(url, headers={**UA, "Accept": "application/x-ndjson"})
-    with urllib.request.urlopen(req, timeout=300) as r:
-        lines = r.read().decode("utf-8").splitlines()
+    lines = http_get(url, {**UA, "Accept": "application/x-ndjson"}, timeout=300).decode("utf-8").splitlines()
     return [g for g in map(json.loads, filter(None, lines)) if g.get("variant") == "standard" and g.get("moves")]
 
 
@@ -125,8 +126,7 @@ def chesscom_game(g: dict) -> dict | None:
 def fetch_chesscom(user: str, since_ms: int | None = None) -> list[dict]:
     """Every live standard game of `user` on Chess.com after `since_ms` (from the monthly archives), newest first."""
     def get(url):
-        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
-            return json.loads(r.read())
+        return json.loads(http_get(url, UA, timeout=60))
     archives = get(f"https://api.chess.com/pub/player/{user.lower()}/games/archives")["archives"]
     if since_ms:
         first = datetime.fromtimestamp(since_ms / 1000, timezone.utc).strftime("%Y/%m")
@@ -145,6 +145,23 @@ def phase(board: chess.Board, ply: int) -> str:
     if pieces <= 6:
         return "endgame"
     return "opening" if ply <= 24 else "middlegame"
+
+
+def line_loss(board: chess.Board, pv: list[chess.Move], color: bool, plies: int = 4) -> int:
+    """Material `color` loses along the engine's line from `board`: the first `plies` moves (cut to an
+    even number, so the line ends after `color`'s own reply and a recapture is counted)."""
+    n = min(plies, len(pv)) // 2 * 2
+    if n == 0:
+        return 0
+    def mat(b):
+        return sum(VALUES[p.piece_type] * (1 if p.color == color else -1) for p in b.piece_map().values())
+    b = board.copy(stack=False)
+    start = mat(b)
+    for mv in pv[:n]:
+        if not b.is_legal(mv):
+            break
+        b.push(mv)
+    return start - mat(b)
 
 
 def mover_chances(cp: int, white: bool) -> float:
@@ -182,6 +199,7 @@ def analyse_game(engine: chess.engine.SimpleEngine, game: dict, user: str, nodes
         played_capture = board.is_capture(mv)
         best_type = board.piece_type_at(best.from_square) if best else None
         cover_before = king_cover(board, mine_color)
+        best_wins = line_loss(board, before.get("pv", []), not mine_color) >= 1
         board.push(mv)
         cp_before = cp_white(before["score"])
         if info is not None:
@@ -216,8 +234,11 @@ def analyse_game(engine: chess.engine.SimpleEngine, game: dict, user: str, nodes
                     tags.append("hung_piece")
             if best_is_tactic and best_san != san:
                 tags.append("missed_tactic")
+            if best_wins and best_san != san and not {"missed_tactic", "missed_mate"} & set(tags):
+                tags.append("missed_material")
             if (reply is not None and (board.is_capture(reply) or board.gives_check(reply))
-                    and not {"hung_piece", "allowed_mate"} & set(tags)):
+                    and not {"hung_piece", "allowed_mate"} & set(tags)
+                    and line_loss(board, info.get("pv", []), mine_color) >= 1):
                 tags.append("allowed_tactic")
             if played_capture:
                 tags.append("bad_capture")
