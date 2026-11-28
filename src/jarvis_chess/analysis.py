@@ -101,7 +101,8 @@ def see(board: chess.Board, sq: int) -> int:
 
 def _relative_pins(board: chess.Board) -> list[str]:
     """A piece that cannot move without exposing a more valuable piece (not the king) behind it on
-    the same line to a bishop, rook or queen."""
+    the same line to a bishop, rook or queen. Only pins that cost something are listed: the piece
+    behind is worth more than the pinning piece, or has no defender."""
     out = []
     for s, slider in board.piece_map().items():
         if slider.piece_type not in (chess.BISHOP, chess.ROOK, chess.QUEEN):
@@ -116,11 +117,14 @@ def _relative_pins(board: chess.Board) -> list[str]:
             while 0 <= f < 8 and 0 <= r < 8:
                 back = board.piece_at(chess.square(f, r))
                 if back is not None:
+                    bsq = chess.square(f, r)
                     if (back.color == front.color and back.piece_type != chess.KING
-                            and VALUES[back.piece_type] > VALUES[front.piece_type]):
+                            and VALUES[back.piece_type] > VALUES[front.piece_type]
+                            and (VALUES[back.piece_type] > VALUES[slider.piece_type]
+                                 or not board.attackers(back.color, bsq))):
                         who = "White" if front.color else "Black"
                         out.append(f"{who} {NAMES[front.piece_type]} on {chess.square_name(p)} pinned to the "
-                                   f"{NAMES[back.piece_type]} on {chess.square_name(chess.square(f, r))} by the "
+                                   f"{NAMES[back.piece_type]} on {chess.square_name(bsq)} by the "
                                    f"{NAMES[slider.piece_type]} on {chess.square_name(s)}")
                     break
                 f, r = f + df, r + dr

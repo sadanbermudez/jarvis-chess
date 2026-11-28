@@ -16,6 +16,13 @@ blunder also gets tags, each decided by the rules or the engine:
                   player's winning chances
 - threw_win:      the player was clearly winning before the move (winning chances at least 0.5)
 - time_trouble:   under 10% of the starting clock, or under 15 seconds, was left
+- allowed_tactic: the engine's reply is a capture or a check (and the error is not already hung_piece or
+                  allowed_mate): the move let the opponent strike
+- bad_capture:    the move played was a capture, and the engine preferred something else
+- pawn_push:      the move played was a pawn move (pawns never go back), and the engine's move was not
+- passive_king:   in the endgame, the engine's move was a king move and the move played was not
+- weakened_king:  the move took a pawn away from in front of the player's own castled king
+Every error still gets a tag list; the summary counts errors with no tag except threw_win as "untagged".
 
 Games are analysed once and kept in a cache, so a nightly run only analyses new games.
 
@@ -42,9 +49,10 @@ import chess.engine
 import chess.pgn
 
 from .analysis import MATE_CP, Analyst, cp_white, facts, grade, win_chances
+from .strategy import king_cover
 
 UA = {"User-Agent": "jarvis-chess/1.0 (github.com/sadanbermudez/jarvis-chess)"}
-VERSION = 2                                           # bump when the analysis changes, to redo cached games
+VERSION = 3                                           # bump when the analysis changes, to redo cached games
 
 
 def fetch(user: str, since_ms: int | None = None) -> list[dict]:
@@ -169,6 +177,11 @@ def analyse_game(engine: chess.engine.SimpleEngine, game: dict, user: str, nodes
         best_line = board.variation_san(before["pv"][:6]) if before.get("pv") else ""
         best_is_tactic = bool(best) and (board.is_capture(best) or board.gives_check(best))
         hanging_before = {x.split(":")[0] for x in facts(board)["loses_material_to_capture"]}
+        mine_color = chess.WHITE if white else chess.BLACK
+        played_pawn = board.piece_type_at(mv.from_square) == chess.PAWN
+        played_capture = board.is_capture(mv)
+        best_type = board.piece_type_at(best.from_square) if best else None
+        cover_before = king_cover(board, mine_color)
         board.push(mv)
         cp_before = cp_white(before["score"])
         if info is not None:
@@ -194,7 +207,6 @@ def analyse_game(engine: chess.engine.SimpleEngine, game: dict, user: str, nodes
             if s_before.is_mate() and s_before.mate() > 0 and not (s_after is not None and s_after.is_mate() and s_after.mate() > 0):
                 tags.append("missed_mate")
             reply = info.get("pv", [None])[0] if info else None
-            mine_color = chess.WHITE if white else chess.BLACK
             now_hanging = {x.split(":")[0] for x in facts(board)["loses_material_to_capture"]
                            if x.startswith("White" if white else "Black")} - hanging_before
             if reply is not None and board.is_capture(reply):
@@ -204,6 +216,18 @@ def analyse_game(engine: chess.engine.SimpleEngine, game: dict, user: str, nodes
                     tags.append("hung_piece")
             if best_is_tactic and best_san != san:
                 tags.append("missed_tactic")
+            if (reply is not None and (board.is_capture(reply) or board.gives_check(reply))
+                    and not {"hung_piece", "allowed_mate"} & set(tags)):
+                tags.append("allowed_tactic")
+            if played_capture:
+                tags.append("bad_capture")
+            if played_pawn and best_type != chess.PAWN:
+                tags.append("pawn_push")
+            if rec["phase"] == "endgame" and best_type == chess.KING and board.piece_type_at(mv.to_square) != chess.KING:
+                tags.append("passive_king")
+            cover_after = king_cover(board, mine_color)
+            if cover_before is not None and cover_after is not None and cover_after < cover_before:
+                tags.append("weakened_king")
             rec.update(tags=tags, fen=fen, best_line=best_line)
         moves.append(rec)
         if over:

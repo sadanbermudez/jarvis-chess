@@ -102,3 +102,16 @@ def test_chesscom_game_has_the_lichess_shape():
 
 def test_opening_names_follow_the_lichess_table():
     assert opening_name("e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6".split()) == "Sicilian Defense: Najdorf Variation"
+
+
+@engine_missing
+def test_pawn_push_and_bad_capture_are_tagged(engine):
+    # Fool's mate: White's 2.g4 is a pawn push that allows mate
+    g = analyse_game(engine, lichess_game("f3 e5 g4 Qh4#", me="white", winner="black"), "me", nodes=50_000)
+    g4 = next(m for m in g["moves"] if m["played"] == "g4")
+    assert g4["grade"] == "blunder" and {"allowed_mate", "pawn_push"} <= set(g4["tags"])
+    assert "allowed_tactic" not in g4["tags"]                  # already counted as allowed_mate
+    # 1.e4 d5 2.exd5 Qxd5 3.Nc3 Qxa2?? 4.Rxa2: a capture that loses the queen
+    g = analyse_game(engine, lichess_game("e4 d5 exd5 Qxd5 Nc3 Qxa2 Rxa2"), "me", nodes=50_000)
+    qxa2 = next(m for m in g["moves"] if m["played"] == "Qxa2")
+    assert qxa2["grade"] == "blunder" and {"bad_capture", "hung_piece"} <= set(qxa2["tags"])

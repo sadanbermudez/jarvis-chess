@@ -152,3 +152,8 @@ def test_new_claim_types():
     r = claims.check(chess.Board(OVERLOAD), [{"type": "overloaded", "square": "d7"},
                                              {"type": "overloaded", "square": "c6"}])
     assert [x["verdict"] for x in r] == [True, False]
+
+
+def test_cheap_pin_to_a_defended_piece_is_not_listed():
+    # Qe2 "pins" the e5 pawn to the knight on e6, but the knight is defended and worth less than the queen
+    assert facts(chess.Board("4k3/3p4/4n3/4p3/8/8/4Q3/4K3 w - - 0 1"))["pinned_to_a_more_valuable_piece"] == []
