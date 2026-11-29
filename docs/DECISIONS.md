@@ -203,7 +203,8 @@ A flat 300 centipawn rule would call all three 300 centipawn moves blunders and 
 - **Shallow, hardware-dependent search** (decision 7). Grades near a threshold can change between machines.
 - **Shared process state in HTTP mode** (decision 8), and no authentication on that transport.
 - **Fixed: network path.** Lichess and Chess.com requests retry with backoff, and offline tests in `tests/test_sources.py` cover both sites (0.5.0).
-- **Planned, per the README:** Maia-2 for "what would a human at this rating play" next to Stockfish's best move, and an interactive board on the author's site that replays a reviewed game with each AI claim marked true or false.
+- **Human moves come from Maia-1, not Maia-2** (0.7.0). `maia.py` runs the Maia-1 networks (rating bands 1100 to 1900) through lc0 at one node and returns the policy probabilities; Maia-2 would need PyTorch and its own weights. Ratings outside the bands map to the nearest one, so a FIDE Master gets the 1900 network. About 1.7 s per call, because lc0 starts and loads the network each time. Optional: without lc0 and the nets the field says Maia is not installed and the tests skip.
+- **Replay page built, not hosted.** `scripts/replay_page.py` writes one self-contained HTML file; putting it on the author's site is still to do.
 
 ## Questions a reviewer might ask
 

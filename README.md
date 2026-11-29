@@ -16,7 +16,7 @@ Many projects pair an LLM with Stockfish to explain games. They share one weakne
 |---|---|
 | `recent_games` | Latest games from Lichess or Chess.com (public APIs, no token) |
 | `review_game` | Per-side average centipawn loss; inaccuracies, mistakes and blunders graded by Lichess's winning-chances method; key moments with move played, best move, best line and the facts of the position |
-| `analyse_position` | Top engine lines and rule-computed facts for a FEN: hanging pieces, pieces attacked by a cheaper piece, pieces that lose material to a capture sequence (static exchange evaluation with x-rays, en passant and promotion counted), captures that win because every recapture allows mate, discovered attacks and checks, pins to the king and to a more valuable piece, overloaded defenders, checks, mate in one, material; plus the strategic picture (open files, passed, isolated and doubled pawns, outposts, bishop pair, king cover, development) |
+| `analyse_position` | Top engine lines and rule-computed facts for a FEN: hanging pieces, pieces attacked by a cheaper piece, pieces that lose material to a capture sequence (static exchange evaluation with x-rays, en passant and promotion counted), captures that win because every recapture allows mate, discovered attacks and checks, pins to the king and to a more valuable piece, overloaded defenders, checks, mate in one, material; plus the strategic picture (open files, passed, isolated and doubled pawns, outposts, bishop pair, king cover, development); with `rating`, the moves a human at that rating most likely plays (Maia-1 through lc0, optional) |
 | `check_claims` | Verdicts on a commentator's claims (hanging, attacked by a cheaper piece, loses material, overloaded, discovered attack, pinned, mate in one, best move, advantage, material, check) and the share that held |
 | `my_patterns` | Where the player's mistakes repeat across all games: errors per 40 moves by phase and clock, error kinds, openings, time of day, tilt after a loss, and the report's age |
 | `drills` | The player's own worst mistakes as training positions, filterable by error kind, phase or opening, each with the facts and strategy of the position |
@@ -55,7 +55,7 @@ jarvis-chess --http          # Streamable HTTP on 127.0.0.1:8772
 ## Next
 
 - Faithfulness eval, next steps: run the `grounded_current` condition (same frozen review, today's facts) to measure whether the richer facts help; label the free-text statements by hand, audit the model's own claim extraction, and run the same frozen set on other models.
-- Maia-2 for "what would a human at this rating play" next to Stockfish's best move.
+- Maia-2 in place of Maia-1: one network for every rating instead of nine bands from 1100 to 1900, and stronger human-move prediction. Maia-1 is wired in now (`analyse_position(..., rating=1500)`; set `MAIA_LC0` and `MAIA_NETS`).
 - Put the replay page on my site (the page is built: `scripts/replay_page.py`).
 
 Built with AI assistance (Claude Code), directed and reviewed by Sergio Adan Bermudez.

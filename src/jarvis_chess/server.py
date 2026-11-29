@@ -25,6 +25,7 @@ import chess
 from mcp.server.fastmcp import FastMCP
 
 from . import claims as claim_checker
+from . import maia
 from . import sources
 from .analysis import Analyst, facts
 from .strategy import strategy
@@ -91,15 +92,19 @@ def review_game(game: str = "0", seconds_per_move: float = 0.15, key_moments: in
 
 
 @mcp.tool()
-def analyse_position(fen: str, seconds: float = 1.0, lines: int = 3) -> str:
+def analyse_position(fen: str, seconds: float = 1.0, lines: int = 3, rating: int = 0) -> str:
     """Engine top lines, rule-computed facts (hanging pieces, pieces that lose material to a capture
     sequence, captures that win because every recapture allows mate, discovered attacks and checks, pins to the king and to more
     valuable pieces, overloaded defenders, checks, mate in one, material)
     and the strategic picture (open files, passed, isolated and doubled pawns, outposts, bishop pair,
-    king cover, development) for a FEN position."""
+    king cover, development) for a FEN position. With rating (1100 to 1900) and Maia installed,
+    also the moves a human at that rating most likely plays, with the network's probabilities."""
     with _lock:
         r = analyst().position(fen, max(0.1, min(seconds, 10.0)), max(1, min(lines, 5)))
     r["strategy"] = strategy(chess.Board(fen))
+    if rating:
+        human = maia.human_moves(fen, rating)
+        r["human_moves"] = human if human is not None else "Maia is not installed (set MAIA_LC0 and MAIA_NETS)"
     return json.dumps(r, indent=1)
 
 
