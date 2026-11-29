@@ -173,3 +173,17 @@ def test_en_passant_capture():
     assert analysis.see(chess.Board("4k3/2p5/8/3pP3/8/8/8/4K3 w - d6 0 1"), chess.D5) == 0
     # without the en passant right the pawn is safe
     assert analysis.see(chess.Board("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1"), chess.D5) == 0
+
+
+BACK_RANK_DEFENDER = "2r3k1/5ppp/8/2b5/8/8/5P2/2Q1R1K1 w - - 0 1"   # Qxc5 Rxc5 Re8#
+
+
+def test_capture_wins_when_recapture_allows_mate():
+    f = facts(chess.Board(BACK_RANK_DEFENDER))
+    assert analysis.see(chess.Board(BACK_RANK_DEFENDER), chess.C5) == 0   # the count alone says even
+    assert f["captures_where_recapturing_allows_mate"] == [
+        "Qxc5 wins the bishop on c5: every recapture allows mate (Rxc5 Re8#)"]
+    r = claims.check(chess.Board(BACK_RANK_DEFENDER), [{"type": "loses_material", "square": "c5"}])
+    assert r[0]["verdict"] is True
+    # without the rook on e1 there is no mate behind the recapture
+    assert facts(chess.Board("2r3k1/5ppp/8/2b5/8/8/5P2/2Q3K1 w - - 0 1"))["captures_where_recapturing_allows_mate"] == []

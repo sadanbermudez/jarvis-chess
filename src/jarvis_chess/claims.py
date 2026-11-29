@@ -51,6 +51,9 @@ def check(board: chess.Board, claims: list[dict], engine: chess.engine.SimpleEng
                 else:
                     key = "loses_material_to_capture" if t == "loses_material" else "overloaded_defenders"
                     hit = [x for x in f[key] if f" on {chess.square_name(sq)}" in x.split(":")[0].split(" is the")[0]]
+                    if t == "loses_material":
+                        hit += [x for x in f["captures_where_recapturing_allows_mate"]
+                                if x.split(":")[0].endswith(f" on {chess.square_name(sq)}")]
                     verdict, why = bool(hit), hit[0] if hit else "static exchange evaluation finds no such loss" if t == "loses_material" else "not the only defender of two attacked pieces"
             elif t == "pinned":
                 sq = _square(c)

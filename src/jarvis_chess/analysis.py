@@ -164,6 +164,43 @@ def _relative_pins(board: chess.Board) -> list[str]:
     return sorted(out)
 
 
+def _mate_in_one(board: chess.Board) -> str | None:
+    for mv in board.legal_moves:
+        board.push(mv)
+        mate = board.is_checkmate()
+        board.pop()
+        if mate:
+            return board.san(mv)
+    return None
+
+
+def _recapture_allows_mate(board: chess.Board) -> list[str]:
+    """Captures for the side to move that the exchange count calls even or losing, but that win the
+    piece because every way of taking back allows mate in one."""
+    out = []
+    for m in list(board.legal_moves):
+        victim = board.piece_at(m.to_square)
+        if victim is None or see(board, m.to_square) > 0:
+            continue
+        san = board.san(m)
+        board.push(m)
+        recaptures = [r for r in board.legal_moves if r.to_square == m.to_square]
+        lines = []
+        for r in recaptures:
+            r_san = board.san(r)
+            board.push(r)
+            mate = _mate_in_one(board)
+            board.pop()
+            if mate is None:
+                break
+            lines.append(f"{r_san} {mate}")
+        board.pop()
+        if recaptures and len(lines) == len(recaptures):
+            out.append(f"{san} wins the {NAMES[victim.piece_type]} on {chess.square_name(m.to_square)}: "
+                       f"every recapture allows mate ({'; '.join(lines)})")
+    return sorted(out)
+
+
 def facts(board: chess.Board) -> dict:
     """What is true on the board right now, computed by the rules alone."""
     side = board.turn
@@ -222,6 +259,7 @@ def facts(board: chess.Board) -> dict:
         "pinned_pieces": pinned,
         "pinned_to_a_more_valuable_piece": _relative_pins(board),
         "overloaded_defenders": overloaded,
+        "captures_where_recapturing_allows_mate": _recapture_allows_mate(board),
         "mate_in_one_for_side_to_move": mate_in_one,
         "checks_available": sorted(board.san(m) for m in board.legal_moves if board.gives_check(m)),
         "legal_moves": board.legal_moves.count(),

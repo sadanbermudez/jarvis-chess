@@ -93,8 +93,8 @@ def review_game(game: str = "0", seconds_per_move: float = 0.15, key_moments: in
 @mcp.tool()
 def analyse_position(fen: str, seconds: float = 1.0, lines: int = 3) -> str:
     """Engine top lines, rule-computed facts (hanging pieces, pieces that lose material to a capture
-    sequence, pins to the king and to more valuable pieces, overloaded defenders, checks, mate in
-    one, material)
+    sequence, captures that win because every recapture allows mate, pins to the king and to more
+    valuable pieces, overloaded defenders, checks, mate in one, material)
     and the strategic picture (open files, passed, isolated and doubled pawns, outposts, bishop pair,
     king cover, development) for a FEN position."""
     with _lock:
