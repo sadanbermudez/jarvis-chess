@@ -48,3 +48,26 @@ def test_claims_are_checked_on_the_right_board():
 def test_wilson_interval():
     assert fe.wilson(0, 0) is None
     assert fe.wilson(8, 10) == [0.49, 0.943]
+
+
+def _types_in(text: str) -> list[str]:
+    import re
+    return re.findall(r'\{"type": "(\w+)"', text)
+
+
+def test_prompt_lists_exactly_the_claim_types():
+    """The prompt must ask for every type CLAIM_TYPES scores, and no other, each with one example."""
+    in_prompt = _types_in(fe.TASK)
+    assert len(in_prompt) == len(set(in_prompt)), "a type is listed twice in the prompt"
+    assert set(in_prompt) == set(fe.CLAIM_TYPES)
+    assert len(fe.CLAIM_TYPES) == len(set(fe.CLAIM_TYPES))
+
+
+def test_claim_types_match_the_checker():
+    """CLAIM_TYPES must match the types claims.check documents and judges."""
+    import inspect
+    from jarvis_chess import claims
+    assert set(_types_in(claims.__doc__)) == set(fe.CLAIM_TYPES)
+    src = inspect.getsource(claims.check)
+    for t in fe.CLAIM_TYPES:
+        assert f'"{t}"' in src, f"claims.check has no branch for {t}"

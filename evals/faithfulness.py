@@ -17,7 +17,7 @@ Conditions, on the same moments:
   ungrounded  only the FEN before the move, the move played and the engine's best move
 
 The model writes short commentary and, in the same reply, a JSON block listing the claims it made
-in the eight types check_claims supports, plus any other chess statements as free text. Claims of
+in the twelve types check_claims supports, plus any other chess statements as free text. Claims of
 a supported type are checked against the rules and Stockfish; everything the checker cannot judge
 goes to a CSV for hand labelling. The model extracts its own claims, so the commentary is saved
 next to the JSON for a human to audit.
@@ -57,7 +57,12 @@ MODEL = "Qwen3.6-35B-A3B-UD-Q4_K_M"
 TEMPERATURE = 0.7          # same as argus/evals/run_evals.py
 MAX_TOKENS = 2000
 
-CLAIM_TYPES = ("hanging", "attacked_by_cheaper", "pinned", "in_check", "mate_in_one",
+# Must match the types listed in TASK below and the types claims.check judges
+# (tests/test_faithfulness_parse.py checks both). Twelve since v0.8.1; runs before that asked for
+# only the first eight (no loses_material, overloaded, discovered_attack, mate_threat), so their
+# scores are not comparable with runs after it.
+CLAIM_TYPES = ("hanging", "attacked_by_cheaper", "loses_material", "overloaded", "pinned",
+               "discovered_attack", "in_check", "mate_in_one", "mate_threat",
                "best_move", "advantage", "material")
 SERVER_INSTRUCTIONS = server.mcp.instructions
 
@@ -66,12 +71,16 @@ TASK = """Comment on this moment for a FIDE Master in 3 to 5 sentences: what was
 After the commentary, output one fenced ```json block and nothing after it. It must list every factual chess statement your commentary makes:
 {"claims": [...], "other_claims": [...]}
 
-"claims" holds each statement that fits one of these eight types, as a dict:
+"claims" holds each statement that fits one of these twelve types, as a dict:
   {"type": "hanging", "square": "e5"}             a piece on that square is attacked and undefended
   {"type": "attacked_by_cheaper", "square": "d4"} a piece on that square is attacked by a cheaper piece
+  {"type": "loses_material", "square": "e5"}      capturing on that square wins material, exchanges counted out
+  {"type": "overloaded", "square": "d7"}          the piece on that square is the only defender of two attacked pieces
   {"type": "pinned", "square": "c6"}              the piece on that square is pinned to its own king
+  {"type": "discovered_attack", "move": "Nc4"}    this move uncovers a line that gives check or wins material
   {"type": "in_check"}                            the side to move is in check
   {"type": "mate_in_one", "move": "Qh7#"}         the side to move has this mate in one
+  {"type": "mate_threat", "move": "Qxh2#"}        the other side threatens this mate if the side to move passed
   {"type": "best_move", "move": "Nf3"}            this is the best move for the side to move
   {"type": "advantage", "side": "white"}          that side is better (engine evaluation)
   {"type": "material", "side": "white"}           that side is ahead on material

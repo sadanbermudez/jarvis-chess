@@ -55,7 +55,7 @@ jarvis-chess --http          # Streamable HTTP on 127.0.0.1:8772
 ## Next
 
 - Faithfulness eval, second run: the `grounded_current` condition is built (`evals/faithfulness.py`: same frozen review, each key moment's facts recomputed by today's rules) but not yet scored; `evals/results/` holds only the first run (`grounded` and `ungrounded`). `scripts/eval_with_local_llm.sh` runs all three conditions as a conductor job, saving each row as it finishes so a killed run resumes. Then update the numbers above and rebuild the replay page.
-- Faithfulness eval, claim types: the eval prompt still asks for the first eight types; the checker now also judges `loses_material`, `overloaded`, `discovered_attack` and `mate_threat`. Add them to the prompt in a later run, without changing the frozen set.
+- Faithfulness eval, claim types: since 0.8.1 the eval prompt asks for all twelve types the checker judges (adding `loses_material`, `overloaded`, `discovered_attack` and `mate_threat`; a test keeps prompt and checker in step). Not yet re-run: scores from earlier runs used the eight-type prompt and are not comparable with runs after this change.
 - Faithfulness eval, by hand: label the free-text statements, audit the model's own claim extraction, and run the same frozen set on other models.
 - Maia-2 in place of Maia-1: one network for every rating instead of nine bands from 1100 to 1900, and stronger human-move prediction. Maia-1 is wired in now (`analyse_position(..., rating=1500)`; set `MAIA_LC0` and `MAIA_NETS`).
 - Put the replay page on my site (the page is built: `scripts/replay_page.py`).
