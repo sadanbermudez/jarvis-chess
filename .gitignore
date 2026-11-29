@@ -6,3 +6,5 @@ install.log
 
 replay.html
 evals/results/*.partial.jsonl
+evals/results/STATUS
+evals/results/llama-server.log
