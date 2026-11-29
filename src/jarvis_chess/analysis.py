@@ -174,6 +174,23 @@ def _mate_in_one(board: chess.Board) -> str | None:
     return None
 
 
+def _mate_threats(board: chess.Board) -> list[str]:
+    """The opponent's mates in one if the side to move passed: the threat a move has to meet.
+    Empty when in check (no pass is possible) and in positions where a pass is illegal."""
+    if board.is_check():
+        return []
+    b = board.copy(stack=False)
+    b.push(chess.Move.null())
+    if b.is_check():                            # the side to move already gives check: not a real position
+        return []
+    out = []
+    for mv in b.legal_moves:
+        san = b.san(mv)
+        if san.endswith("#"):
+            out.append(san)
+    return sorted(out)
+
+
 def _recapture_allows_mate(board: chess.Board) -> list[str]:
     """Captures for the side to move that the exchange count calls even or losing, but that win the
     piece because every way of taking back allows mate in one."""
@@ -296,6 +313,7 @@ def facts(board: chess.Board) -> dict:
         "captures_where_recapturing_allows_mate": _recapture_allows_mate(board),
         "discovered_attacks": _discovered_attacks(board),
         "mate_in_one_for_side_to_move": mate_in_one,
+        "mate_threatened_by_opponent": _mate_threats(board),
         "checks_available": sorted(board.san(m) for m in board.legal_moves if board.gives_check(m)),
         "legal_moves": board.legal_moves.count(),
     }

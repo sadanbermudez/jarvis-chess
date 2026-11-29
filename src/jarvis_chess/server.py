@@ -95,7 +95,7 @@ def review_game(game: str = "0", seconds_per_move: float = 0.15, key_moments: in
 def analyse_position(fen: str, seconds: float = 1.0, lines: int = 3, rating: int = 0) -> str:
     """Engine top lines, rule-computed facts (hanging pieces, pieces that lose material to a capture
     sequence, captures that win because every recapture allows mate, discovered attacks and checks, pins to the king and to more
-    valuable pieces, overloaded defenders, checks, mate in one, material)
+    valuable pieces, overloaded defenders, checks, mate in one, the mate the opponent threatens, material)
     and the strategic picture (open files, passed, isolated and doubled pawns, outposts, bishop pair,
     king cover, development) for a FEN position. With rating (1100 to 1900) and Maia installed,
     also the moves a human at that rating most likely plays, with the network's probabilities."""
@@ -115,7 +115,7 @@ def check_claims(fen: str, claims: list[dict]) -> str:
     {"type":"best_move","move":"Nf3"}, {"type":"advantage","side":"white"}, {"type":"material","side":"black"},
     {"type":"in_check"}, {"type":"attacked_by_cheaper","square":"d4"},
     {"type":"loses_material","square":"e5"}, {"type":"overloaded","square":"d7"},
-    {"type":"discovered_attack","move":"Nc4"}. Returns a verdict per claim
+    {"type":"discovered_attack","move":"Nc4"}, {"type":"mate_threat","move":"Qxh2#"}. Returns a verdict per claim
     (true, false, or null when it cannot be checked) and the share that held."""
     board = chess.Board(fen)
     with _lock:

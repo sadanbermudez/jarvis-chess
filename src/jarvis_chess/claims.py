@@ -11,6 +11,7 @@ hold. Claim types:
   {"type": "discovered_attack", "move": "Nc4"}  moving that piece opens a line that gives check or wins material
   {"type": "in_check"}
   {"type": "mate_in_one", "move": "Qh7#"}        optional move; without it, any mate in one
+  {"type": "mate_threat", "move": "Qxh2#"}       the opponent threatens that mate (optional move)
   {"type": "best_move", "move": "Nf3"}           among the engine's top `tolerance` lines
   {"type": "advantage", "side": "white"}         engine eval favours that side by >= 0.5
   {"type": "material", "side": "white"}          that side is ahead on material
@@ -72,6 +73,10 @@ def check(board: chess.Board, claims: list[dict], engine: chess.engine.SimpleEng
                 mates = f["mate_in_one_for_side_to_move"]
                 verdict = (c["move"].rstrip("#+") in [m.rstrip("#+") for m in mates]) if c.get("move") else bool(mates)
                 why = f"mates available: {mates or 'none'}"
+            elif t == "mate_threat":
+                threats = f["mate_threatened_by_opponent"]
+                verdict = (c["move"].rstrip("#+") in [m.rstrip("#+") for m in threats]) if c.get("move") else bool(threats)
+                why = f"opponent's mates in one if the side to move passed: {threats or 'none'}"
             elif t == "material":
                 m = f["material_white_minus_black"]
                 verdict = m > 0 if c["side"].lower() == "white" else m < 0

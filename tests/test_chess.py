@@ -199,3 +199,13 @@ def test_discovered_attack_and_check():
     r = claims.check(chess.Board("4k2r/8/8/8/8/8/1N6/B5K1 w - - 0 1"),
                      [{"type": "discovered_attack", "move": "Nd3"}, {"type": "discovered_attack", "move": "Kf2"}])
     assert [x["verdict"] for x in r] == [True, False]
+
+
+def test_mate_threat_if_side_to_move_passes():
+    back_rank = "4r1k1/5ppp/8/8/Q7/8/5PPP/6K1 w - - 0 1"         # White to move, Black threatens Re1#
+    assert facts(chess.Board(back_rank))["mate_threatened_by_opponent"] == ["Re1#"]
+    assert facts(chess.Board("4r1k1/5ppp/8/8/Q7/8/5PPP/3R2K1 w - - 0 1"))["mate_threatened_by_opponent"] == []
+    assert facts(chess.Board("4k3/8/8/8/8/8/4r3/4K3 w - - 0 1"))["mate_threatened_by_opponent"] == []  # in check
+    r = claims.check(chess.Board(back_rank), [{"type": "mate_threat", "move": "Re1#"}, {"type": "mate_threat"},
+                                              {"type": "mate_threat", "move": "Re2#"}])
+    assert [x["verdict"] for x in r] == [True, True, False]
