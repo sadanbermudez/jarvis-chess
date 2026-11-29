@@ -4,3 +4,7 @@ __pycache__/
 .pytest_cache/
 install.log
 
+replay.html
+evals/results/*.partial.jsonl
+evals/results/STATUS
+evals/results/llama-server.log

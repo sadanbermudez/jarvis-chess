@@ -16,15 +16,17 @@ Many projects pair an LLM with Stockfish to explain games. They share one weakne
 |---|---|
 | `recent_games` | Latest games from Lichess or Chess.com (public APIs, no token) |
 | `review_game` | Per-side average centipawn loss; inaccuracies, mistakes and blunders graded by Lichess's winning-chances method; key moments with move played, best move, best line and the facts of the position |
-| `analyse_position` | Top engine lines and rule-computed facts for a FEN: hanging pieces, pieces attacked by a cheaper piece, pins, checks, mate in one, material |
-| `check_claims` | Verdicts on a commentator's claims (hanging, attacked by a cheaper piece, pinned, mate in one, best move, advantage, material, check) and the share that held |
+| `analyse_position` | Top engine lines and rule-computed facts for a FEN: hanging pieces, pieces attacked by a cheaper piece, pieces that lose material to a capture sequence (static exchange evaluation with x-rays, en passant and promotion counted), captures that win because every recapture allows mate, discovered attacks and checks, pins to the king and to a more valuable piece, overloaded defenders, checks, mate in one, the mate in one the opponent threatens, material; plus the strategic picture (open files, passed, isolated and doubled pawns, outposts, bishop pair, king cover, development); with `rating`, the moves a human at that rating most likely plays (Maia-1 through lc0, optional) |
+| `check_claims` | Verdicts on a commentator's claims (hanging, attacked by a cheaper piece, loses material, overloaded, discovered attack, pinned, mate in one, mate threat, best move, advantage, material, check) and the share that held |
+| `my_patterns` | Where the player's mistakes repeat across all games: errors per 40 moves by phase and clock, error kinds, openings, time of day, tilt after a loss, and the report's age |
+| `drills` | The player's own worst mistakes as training positions, filterable by error kind, phase or opening, each with the facts and strategy of the position |
 
 The server's instructions tell the model to say only what the tools report and to verify anything else with `check_claims`.
 
 ## Measured
 
 - Review of a 39-ply blitz game: 6.5 s with Stockfish 19 at 0.15 s per move, on an AMD Ryzen AI Max+ 392 laptop.
-- 9 tests on positions with unambiguous answers (hanging piece, defended piece attacked by a pawn, a defended piece attacked only by a king, pin, back-rank mate, Scholar's mate blunder, claim scoring), plus 5 tests for the faithfulness eval's reply parser.
+- 55 tests: positions with unambiguous answers (hanging piece, defended piece attacked by a pawn, a defended piece attacked only by a king, pin, back-rank mate, Scholar's mate blunder, claim scoring and more), the faithfulness eval's reply parser, patterns, strategy, Maia, the replay page, the server and the game sources.
 - Faithfulness, first run ([report](evals/faithfulness-report.md)): Qwen3.6-35B-A3B commenting on 22 key moments from 5 of my Lichess games. Given the review, 52 of its 67 checkable claims were true (0.776); given only the position, 27 of 41 (0.659). Without the best-move claims, which mostly repeat the move the prompt gave it: 32 of 45 (0.711) against 8 of 21 (0.381). 204 other statements wait for my hand labels.
 
 ## Design
@@ -42,17 +44,21 @@ jarvis-chess                 # stdio MCP server
 jarvis-chess --http          # Streamable HTTP on 127.0.0.1:8772
 ```
 
-`CHESS_USERNAME` sets the default player for `recent_games`.
+`CHESS_USERNAME` sets the default player for `recent_games`. Requests to Lichess and Chess.com retry rate limits, server errors and dropped connections (2, 4, 8 s, or the server's Retry-After); an unknown username fails at once. The User-Agent is a generic client name; set `CHESS_CONTACT` to add a contact. `my_patterns` and `drills` read the report written by `python -m jarvis_chess.patterns` (below) from `CHESS_PATTERNS`, default `~/.jarvis-chess/patterns.json`; they never run the engine over all games themselves, so they answer at once.
 
 ## Patterns across all games
 
-`python -m jarvis_chess.patterns --user <lichess name> --chesscom <chess.com name> --since 2026-07-01 --cache games.json --out patterns.json` reviews every Lichess and Chess.com game a player has (new games only on later runs; Chess.com games get the same opening names as Lichess from the Lichess opening table) and reports where the mistakes repeat: by phase, under clock pressure, by kind (hung piece, missed tactic, spoiled win, allowed or missed mate), by opening, by time of day, after a loss and late in a session. It also picks drills: the player's own worst errors made with time on the clock in a game still open. Stockfish and the rules decide every tag; no language model is involved. First run on my own 307 games (blitz and bullet, July to October 2026, 250,000 nodes a position): about 6 s a game, errors per 40 moves 1.05 in the opening, 4.69 in the middlegame, 2.74 in the endgame. With Chess.com added (589 games, rapid included) the shape holds: 1.08, 4.52 and 2.90.
+`python -m jarvis_chess.patterns --user <lichess name> --chesscom <chess.com name> --since 2026-07-01 --cache games.json --out patterns.json` reviews every Lichess and Chess.com game a player has (new games only on later runs; Chess.com games get the same opening names as Lichess from the Lichess opening table) and reports where the mistakes repeat: by phase, under clock pressure, by kind (hung piece, missed tactic, spoiled win, allowed or missed mate, missed a line that wins material, allowed a capture or check that wins material, bad capture, pawn push, passive king in the endgame, weakened king cover), by opening, by time of day, after a loss and late in a session. It also picks drills: the player's own worst errors made with time on the clock in a game still open. Stockfish and the rules decide every tag; no language model is involved. First run on my own 307 games (blitz and bullet, July to October 2026, 250,000 nodes a position): about 6 s a game, errors per 40 moves 1.05 in the opening, 4.69 in the middlegame, 2.74 in the endgame. With Chess.com added (589 games, rapid included) the shape holds: 1.08, 4.52 and 2.90.
+
+`python scripts/replay_page.py --out replay.html` builds one self-contained HTML page (no scripts from the network, no server) that replays the frozen eval games on a board, with an evaluation bar, graded moves and, at each key moment, the model's commentary with every structured claim marked true, false or not checkable, plus the facts the rules compute for that position today. It works at phone width and in dark mode.
 
 ## Next
 
-- Faithfulness eval, next steps: label the free-text statements by hand, audit the model's own claim extraction, and run the same frozen set on other models.
-- Maia-2 for "what would a human at this rating play" next to Stockfish's best move.
-- An interactive board on my site replaying a reviewed game with each AI claim marked true or false.
+- Faithfulness eval, second run: the `grounded_current` condition is built (`evals/faithfulness.py`: same frozen review, each key moment's facts recomputed by today's rules) but not yet scored; `evals/results/` holds only the first run (`grounded` and `ungrounded`). `scripts/eval_with_local_llm.sh` runs all three conditions as a conductor job, saving each row as it finishes so a killed run resumes. Then update the numbers above and rebuild the replay page.
+- Faithfulness eval, claim types: the eval prompt still asks for the first eight types; the checker now also judges `loses_material`, `overloaded`, `discovered_attack` and `mate_threat`. Add them to the prompt in a later run, without changing the frozen set.
+- Faithfulness eval, by hand: label the free-text statements, audit the model's own claim extraction, and run the same frozen set on other models.
+- Maia-2 in place of Maia-1: one network for every rating instead of nine bands from 1100 to 1900, and stronger human-move prediction. Maia-1 is wired in now (`analyse_position(..., rating=1500)`; set `MAIA_LC0` and `MAIA_NETS`).
+- Put the replay page on my site (the page is built: `scripts/replay_page.py`).
 
 Built with AI assistance (Claude Code), directed and reviewed by Sergio Adan Bermudez.
 

@@ -71,3 +71,7 @@ Run time: 718 s for 44 model calls plus checking (446 s of model time grounded, 
 ## Next
 
 The Dr. labels the CSV and audits the extraction on a sample of commentaries; then the same frozen set runs on other models, and the hand-labelled share is reported next to the checkable one.
+
+## Re-check with exchange-aware facts (2026-11-28)
+
+`facts()` now counts out capture sequences and ignores attackers that are pinned (version 0.3.0). The saved claims of this run were checked again by the rules; engine claims kept their verdicts. Nothing changed: grounded 52 of 67, ungrounded 27 of 41. Of the 13 `hanging` claims judged false, one is a piece that does lose material to a capture sequence (ungrounded); the other 12 are simply wrong. So the false claims were the model's, not the checker's.

@@ -12,6 +12,8 @@ Two steps, run in this order:
 Conditions, on the same moments:
   grounded    the review JSON as review_game returns it (key moments carry facts_before), plus
               the MCP server's instructions
+  grounded_current  the same review with each key moment's facts_before recomputed by today's
+              facts() (same moments and engine numbers; only the facts differ)
   ungrounded  only the FEN before the move, the move played and the engine's best move
 
 The model writes short commentary and, in the same reply, a JSON block listing the claims it made
@@ -40,7 +42,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "src"))
 from jarvis_chess import claims as claim_checker  # noqa: E402
 from jarvis_chess import server, sources  # noqa: E402
-from jarvis_chess.analysis import Analyst  # noqa: E402
+from jarvis_chess.analysis import Analyst, facts  # noqa: E402
 
 FROZEN = HERE / "frozen_set.json"
 RESULTS = HERE / "results"
@@ -124,11 +126,21 @@ def _header(pgn: str, name: str, default: str = "") -> str:
 
 
 # ── prompts ──────────────────────────────────────────────────────────────────
+def current_review(review: dict) -> dict:
+    """The frozen review with each key moment's facts recomputed by today's facts(): same games,
+    same moments, same engine numbers, so only the facts differ."""
+    r = json.loads(json.dumps(review))
+    for km in r.get("key_moments", []):
+        km["facts_before"] = facts(chess.Board(km["fen_before"]))
+    return r
+
+
 def prompts(game: dict, moment: dict, condition: str) -> list[dict]:
-    if condition == "grounded":
+    if condition in ("grounded", "grounded_current"):
         system = SERVER_INSTRUCTIONS
+        review = game["review"] if condition == "grounded" else current_review(game["review"])
         user = (f"review_game returned this for game {game['url']}:\n```json\n"
-                f"{json.dumps(game['review'], indent=1, ensure_ascii=False)}\n```\n\n"
+                f"{json.dumps(review, indent=1, ensure_ascii=False)}\n```\n\n"
                 f"Moment: ply {moment['ply']}, {moment['side']} played {moment['played']}; "
                 f"the engine preferred {moment['best']}. It is listed in key_moments with its facts. "
                 f"No tools are available in this conversation; use the review above.\n\n{TASK}")
@@ -328,14 +340,28 @@ def run(args) -> None:
     if args.limit:
         moments = moments[:args.limit]
     stamp = datetime.now()
-    rows = []
+    rows, done = [], set()
+    if args.resume:                      # pick up a killed run: keep its finished rows and its stamp
+        old = Path(args.resume)
+        stamp = datetime.strptime(old.name.split(".")[0].removeprefix("faithfulness-"), "%Y%m%d-%H%M%S")
+        for line in old.read_text(encoding="utf-8").splitlines():
+            r = json.loads(line)
+            if not r["call_error"]:      # failed calls are asked again
+                rows.append(r)
+                done.add((r["condition"], r["game_id"], r["ply"]))
+        print(f"resuming {old.name}: {len(rows)} rows already done", flush=True)
+    RESULTS.mkdir(exist_ok=True)
+    partial = RESULTS / f"faithfulness-{stamp:%Y%m%d-%H%M%S}.partial.jsonl"
+    partial.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     analyst = Analyst()
     checker_engine = CachedEngine(analyst.engine)
     t_start = time.time()
     try:
         for cond in conditions:
-            print(f"\n== {cond}")
+            print(f"\n== {cond}", flush=True)
             for g, m in moments:
+                if (cond, g["game_id"], m["ply"]) in done:
+                    continue
                 row = {"condition": cond, "game_id": g["game_id"], "url": g["url"], "ply": m["ply"],
                        "side": m["side"], "fen_before": m["fen_before"], "played": m["played"],
                        "best": m["best"], "grade": m["grade"], "call_error": None}
@@ -352,15 +378,19 @@ def run(args) -> None:
                             "results": results, "score": claim_checker.score(results),
                             "completion_tokens": tokens, "seconds": secs})
                 rows.append(row)
+                with partial.open("a", encoding="utf-8") as fh:   # saved now: a killed run loses one call at most
+                    fh.write(json.dumps(row, ensure_ascii=False) + "\n")
                 sc = row["score"]
                 print(f"  {g['game_id']} ply {m['ply']:>3} {m['played']:<7} {secs:>5}s  "
                       f"claims {len(results)} checkable {sc['checkable']} true {sc['true']}"
-                      f"{'  PARSE: ' + parsed['error'] if parsed['error'] else ''}")
+                      f"{'  PARSE: ' + parsed['error'] if parsed['error'] else ''}", flush=True)
     finally:
         analyst.close()
     wall = round(time.time() - t_start, 1)
     summary = {c: summarise([r for r in rows if r["condition"] == c]) for c in conditions}
-    RESULTS.mkdir(exist_ok=True)
+    order = {(c, g["game_id"], m["ply"]): i for i, (c, (g, m)) in
+             enumerate((c, gm) for c in conditions for gm in moments)}
+    rows.sort(key=lambda r: order.get((r["condition"], r["game_id"], r["ply"]), len(order)))
     base = RESULTS / f"faithfulness-{stamp:%Y%m%d-%H%M%S}"
     meta = {"model": MODEL, "temperature": TEMPERATURE, "thinking": False, "max_tokens": MAX_TOKENS,
             "checker": {"seconds": 0.5, "tolerance": 2, "engine": analyst.name},
@@ -427,5 +457,11 @@ if __name__ == "__main__":
     r = sub.add_parser("run", help="score the model on the frozen set")
     r.add_argument("--conditions", default="grounded,ungrounded")
     r.add_argument("--limit", type=int, default=0, help="first N moments only (smoke test, not a result)")
+    r.add_argument("--resume", default="", help="a faithfulness-*.partial.jsonl from a killed run: skip what it finished")
+    r.add_argument("--url", default=LLAMA_URL, help="OpenAI-compatible chat completions URL")
+    r.add_argument("--model", default=MODEL)
+    r.add_argument("--key-file", default=LLAMA_KEY_FILE)
     a = ap.parse_args()
+    if a.cmd == "run":
+        LLAMA_URL, MODEL, LLAMA_KEY_FILE = a.url, a.model, a.key_file
     freeze(a) if a.cmd == "freeze" else run(a)
