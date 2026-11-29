@@ -17,7 +17,7 @@ Many projects pair an LLM with Stockfish to explain games. They share one weakne
 | `recent_games` | Latest games from Lichess or Chess.com (public APIs, no token) |
 | `review_game` | Per-side average centipawn loss; inaccuracies, mistakes and blunders graded by Lichess's winning-chances method; key moments with move played, best move, best line and the facts of the position |
 | `analyse_position` | Top engine lines and rule-computed facts for a FEN: hanging pieces, pieces attacked by a cheaper piece, pieces that lose material to a capture sequence (static exchange evaluation with x-rays, en passant and promotion counted), captures that win because every recapture allows mate, discovered attacks and checks, pins to the king and to a more valuable piece, overloaded defenders, checks, mate in one, material; plus the strategic picture (open files, passed, isolated and doubled pawns, outposts, bishop pair, king cover, development); with `rating`, the moves a human at that rating most likely plays (Maia-1 through lc0, optional) |
-| `check_claims` | Verdicts on a commentator's claims (hanging, attacked by a cheaper piece, loses material, overloaded, discovered attack, pinned, mate in one, best move, advantage, material, check) and the share that held |
+| `check_claims` | Verdicts on a commentator's claims (hanging, attacked by a cheaper piece, loses material, overloaded, discovered attack, pinned, mate in one, mate threat, best move, advantage, material, check) and the share that held |
 | `my_patterns` | Where the player's mistakes repeat across all games: errors per 40 moves by phase and clock, error kinds, openings, time of day, tilt after a loss, and the report's age |
 | `drills` | The player's own worst mistakes as training positions, filterable by error kind, phase or opening, each with the facts and strategy of the position |
 
@@ -26,7 +26,7 @@ The server's instructions tell the model to say only what the tools report and t
 ## Measured
 
 - Review of a 39-ply blitz game: 6.5 s with Stockfish 19 at 0.15 s per move, on an AMD Ryzen AI Max+ 392 laptop.
-- 9 tests on positions with unambiguous answers (hanging piece, defended piece attacked by a pawn, a defended piece attacked only by a king, pin, back-rank mate, Scholar's mate blunder, claim scoring), plus 5 tests for the faithfulness eval's reply parser.
+- 55 tests: positions with unambiguous answers (hanging piece, defended piece attacked by a pawn, a defended piece attacked only by a king, pin, back-rank mate, Scholar's mate blunder, claim scoring and more), the faithfulness eval's reply parser, patterns, strategy, Maia, the replay page, the server and the game sources.
 - Faithfulness, first run ([report](evals/faithfulness-report.md)): Qwen3.6-35B-A3B commenting on 22 key moments from 5 of my Lichess games. Given the review, 52 of its 67 checkable claims were true (0.776); given only the position, 27 of 41 (0.659). Without the best-move claims, which mostly repeat the move the prompt gave it: 32 of 45 (0.711) against 8 of 21 (0.381). 204 other statements wait for my hand labels.
 
 ## Design
@@ -54,7 +54,9 @@ jarvis-chess --http          # Streamable HTTP on 127.0.0.1:8772
 
 ## Next
 
-- Faithfulness eval, next steps: run the `grounded_current` condition (same frozen review, today's facts) to measure whether the richer facts help; label the free-text statements by hand, audit the model's own claim extraction, and run the same frozen set on other models.
+- Faithfulness eval, second run: the `grounded_current` condition is built (`evals/faithfulness.py`: same frozen review, each key moment's facts recomputed by today's rules) but not yet scored; `evals/results/` holds only the first run (`grounded` and `ungrounded`). `scripts/eval_with_local_llm.sh` runs all three conditions as a conductor job, saving each row as it finishes so a killed run resumes. Then update the numbers above and rebuild the replay page.
+- Faithfulness eval, claim types: the eval prompt still asks for the first eight types; the checker now also judges `loses_material`, `overloaded`, `discovered_attack` and `mate_threat`. Add them to the prompt in a later run, without changing the frozen set.
+- Faithfulness eval, by hand: label the free-text statements, audit the model's own claim extraction, and run the same frozen set on other models.
 - Maia-2 in place of Maia-1: one network for every rating instead of nine bands from 1100 to 1900, and stronger human-move prediction. Maia-1 is wired in now (`analyse_position(..., rating=1500)`; set `MAIA_LC0` and `MAIA_NETS`).
 - Put the replay page on my site (the page is built: `scripts/replay_page.py`).
 
