@@ -12,6 +12,8 @@ Two steps, run in this order:
 Conditions, on the same moments:
   grounded    the review JSON as review_game returns it (key moments carry facts_before), plus
               the MCP server's instructions
+  grounded_current  the same review with each key moment's facts_before recomputed by today's
+              facts() (same moments and engine numbers; only the facts differ)
   ungrounded  only the FEN before the move, the move played and the engine's best move
 
 The model writes short commentary and, in the same reply, a JSON block listing the claims it made
@@ -40,7 +42,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "src"))
 from jarvis_chess import claims as claim_checker  # noqa: E402
 from jarvis_chess import server, sources  # noqa: E402
-from jarvis_chess.analysis import Analyst  # noqa: E402
+from jarvis_chess.analysis import Analyst, facts  # noqa: E402
 
 FROZEN = HERE / "frozen_set.json"
 RESULTS = HERE / "results"
@@ -124,11 +126,21 @@ def _header(pgn: str, name: str, default: str = "") -> str:
 
 
 # ── prompts ──────────────────────────────────────────────────────────────────
+def current_review(review: dict) -> dict:
+    """The frozen review with each key moment's facts recomputed by today's facts(): same games,
+    same moments, same engine numbers, so only the facts differ."""
+    r = json.loads(json.dumps(review))
+    for km in r.get("key_moments", []):
+        km["facts_before"] = facts(chess.Board(km["fen_before"]))
+    return r
+
+
 def prompts(game: dict, moment: dict, condition: str) -> list[dict]:
-    if condition == "grounded":
+    if condition in ("grounded", "grounded_current"):
         system = SERVER_INSTRUCTIONS
+        review = game["review"] if condition == "grounded" else current_review(game["review"])
         user = (f"review_game returned this for game {game['url']}:\n```json\n"
-                f"{json.dumps(game['review'], indent=1, ensure_ascii=False)}\n```\n\n"
+                f"{json.dumps(review, indent=1, ensure_ascii=False)}\n```\n\n"
                 f"Moment: ply {moment['ply']}, {moment['side']} played {moment['played']}; "
                 f"the engine preferred {moment['best']}. It is listed in key_moments with its facts. "
                 f"No tools are available in this conversation; use the review above.\n\n{TASK}")
@@ -427,5 +439,10 @@ if __name__ == "__main__":
     r = sub.add_parser("run", help="score the model on the frozen set")
     r.add_argument("--conditions", default="grounded,ungrounded")
     r.add_argument("--limit", type=int, default=0, help="first N moments only (smoke test, not a result)")
+    r.add_argument("--url", default=LLAMA_URL, help="OpenAI-compatible chat completions URL")
+    r.add_argument("--model", default=MODEL)
+    r.add_argument("--key-file", default=LLAMA_KEY_FILE)
     a = ap.parse_args()
+    if a.cmd == "run":
+        LLAMA_URL, MODEL, LLAMA_KEY_FILE = a.url, a.model, a.key_file
     freeze(a) if a.cmd == "freeze" else run(a)
