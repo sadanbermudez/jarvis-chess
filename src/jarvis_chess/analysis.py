@@ -201,6 +201,40 @@ def _recapture_allows_mate(board: chess.Board) -> list[str]:
     return sorted(out)
 
 
+def _discovered_attacks(board: chess.Board) -> list[str]:
+    """Moves for the side to move that open a line for one of its own bishops, rooks or queens onto
+    an enemy piece. Listed only when the opened line gives check or the piece it now hits loses
+    material to a capture sequence (see()). The moving piece may make its own threat as well."""
+    me = board.turn
+    sliders = [s for s, p in board.piece_map().items()
+               if p.color == me and p.piece_type in (chess.BISHOP, chess.ROOK, chess.QUEEN)]
+    before = {s: board.attacks(s) for s in sliders}
+    groups: dict[tuple, list[str]] = {}       # (moving piece square, hits) -> moves that make them
+    for m in list(board.legal_moves):
+        if m.from_square in before:
+            continue
+        san = board.san(m)
+        board.push(m)
+        hits = []
+        for s in sliders:
+            if board.piece_at(s) is None:                 # captured en passant cannot happen to a slider
+                continue
+            for t in board.attacks(s) & ~before[s]:
+                victim = board.piece_at(t)
+                if victim is None or victim.color == me or t == m.to_square:
+                    continue
+                slider = NAMES[board.piece_at(s).piece_type]
+                if victim.piece_type == chess.KING:
+                    hits.append(f"discovered check from the {slider} on {chess.square_name(s)}")
+                elif see(board, t) > 0:
+                    hits.append(f"the {slider} on {chess.square_name(s)} now hits the "
+                                f"{NAMES[victim.piece_type]} on {chess.square_name(t)}")
+        board.pop()
+        if hits:
+            groups.setdefault((m.from_square, tuple(sorted(hits))), []).append(san)
+    return sorted(f"{', '.join(sans)}: {'; '.join(hits)}" for (_, hits), sans in groups.items())
+
+
 def facts(board: chess.Board) -> dict:
     """What is true on the board right now, computed by the rules alone."""
     side = board.turn
@@ -260,6 +294,7 @@ def facts(board: chess.Board) -> dict:
         "pinned_to_a_more_valuable_piece": _relative_pins(board),
         "overloaded_defenders": overloaded,
         "captures_where_recapturing_allows_mate": _recapture_allows_mate(board),
+        "discovered_attacks": _discovered_attacks(board),
         "mate_in_one_for_side_to_move": mate_in_one,
         "checks_available": sorted(board.san(m) for m in board.legal_moves if board.gives_check(m)),
         "legal_moves": board.legal_moves.count(),

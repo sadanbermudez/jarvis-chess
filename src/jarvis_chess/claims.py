@@ -8,6 +8,7 @@ hold. Claim types:
   {"type": "loses_material", "square": "e5"}     taking on that square wins material (exchange counted out)
   {"type": "overloaded", "square": "d7"}         the piece there is the only defender of two attacked pieces
   {"type": "pinned", "square": "c6"}             pinned to its own king
+  {"type": "discovered_attack", "move": "Nc4"}  moving that piece opens a line that gives check or wins material
   {"type": "in_check"}
   {"type": "mate_in_one", "move": "Qh7#"}        optional move; without it, any mate in one
   {"type": "best_move", "move": "Nf3"}           among the engine's top `tolerance` lines
@@ -60,6 +61,11 @@ def check(board: chess.Board, claims: list[dict], engine: chess.engine.SimpleEng
                 piece = board.piece_at(sq)
                 verdict = bool(piece) and board.is_pinned(piece.color, sq)
                 why = "pinned to its own king" if verdict else "not pinned to its king"
+            elif t == "discovered_attack":
+                want = c["move"].rstrip("#+!?")
+                hit = [x for x in f["discovered_attacks"]
+                       if want in [m.rstrip("#+") for m in x.split(":")[0].split(", ")]]
+                verdict, why = bool(hit), hit[0] if hit else "that move opens no line onto a check or a piece that loses material"
             elif t == "in_check":
                 verdict, why = board.is_check(), "rules"
             elif t == "mate_in_one":

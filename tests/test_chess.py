@@ -187,3 +187,15 @@ def test_capture_wins_when_recapture_allows_mate():
     assert r[0]["verdict"] is True
     # without the rook on e1 there is no mate behind the recapture
     assert facts(chess.Board("2r3k1/5ppp/8/2b5/8/8/5P2/2Q3K1 w - - 0 1"))["captures_where_recapturing_allows_mate"] == []
+
+
+def test_discovered_attack_and_check():
+    f = facts(chess.Board("4k2r/8/8/8/8/8/1N6/B5K1 w - - 0 1"))      # knight b2 screens Ba1 from Rh8
+    assert f["discovered_attacks"] == ["Nc4, Na4, Nd3, Nd1: the bishop on a1 now hits the rook on h8"]
+    f = facts(chess.Board("4k3/8/8/4N3/8/8/8/4R1K1 w - - 0 1"))
+    assert len(f["discovered_attacks"]) == 1 and "discovered check from the rook on e1" in f["discovered_attacks"][0]
+    # a second knight on c3 still blocks the diagonal
+    assert facts(chess.Board("4k2r/8/8/8/8/2N5/1N6/B5K1 w - - 0 1"))["discovered_attacks"] == []
+    r = claims.check(chess.Board("4k2r/8/8/8/8/8/1N6/B5K1 w - - 0 1"),
+                     [{"type": "discovered_attack", "move": "Nd3"}, {"type": "discovered_attack", "move": "Kf2"}])
+    assert [x["verdict"] for x in r] == [True, False]
