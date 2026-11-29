@@ -5,3 +5,4 @@ __pycache__/
 install.log
 
 replay.html
+evals/results/*.partial.jsonl
