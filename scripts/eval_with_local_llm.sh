@@ -17,7 +17,8 @@ echo "running $(date -Iseconds)" > "$STATUS"
 
 up() { [ "$(curl -s -o /dev/null -w '%{http_code}' -m 3 http://127.0.0.1:18434/health)" = 200 ]; }
 WINPID=""
-stop_server() { [ -n "$WINPID" ] && taskkill //F //PID "$WINPID" > /dev/null 2>&1; WINPID=""; }
+# /T: $! is a launcher whose child is the real server; killing only the parent left 33 GB running
+stop_server() { [ -n "$WINPID" ] && taskkill //F //T //PID "$WINPID" > /dev/null 2>&1; WINPID=""; }
 trap stop_server EXIT
 
 if up; then

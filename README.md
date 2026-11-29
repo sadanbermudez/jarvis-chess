@@ -28,6 +28,7 @@ The server's instructions tell the model to say only what the tools report and t
 - Review of a 39-ply blitz game: 6.5 s with Stockfish 19 at 0.15 s per move, on an AMD Ryzen AI Max+ 392 laptop.
 - 55 tests: positions with unambiguous answers (hanging piece, defended piece attacked by a pawn, a defended piece attacked only by a king, pin, back-rank mate, Scholar's mate blunder, claim scoring and more), the faithfulness eval's reply parser, patterns, strategy, Maia, the replay page, the server and the game sources.
 - Faithfulness, first run ([report](evals/faithfulness-report.md)): Qwen3.6-35B-A3B commenting on 22 key moments from 5 of my Lichess games. Given the review, 52 of its 67 checkable claims were true (0.776); given only the position, 27 of 41 (0.659). Without the best-move claims, which mostly repeat the move the prompt gave it: 32 of 45 (0.711) against 8 of 21 (0.381). 204 other statements wait for my hand labels.
+- Faithfulness, second run (`evals/results/faithfulness-20261129-124518.json`): same model and moments, with the 0.8.1 prompt that asks for all twelve claim types and the 0.8.0 facts, so not comparable with the first run. Given the frozen review, 45 of 61 checkable claims were true (0.738); given the same review with each moment's facts recomputed by today's rules (`grounded_current`), 70 of 92 (0.761); given only the position, 29 of 53 (0.547). Without best-move claims: 27 of 43 (0.628), 48 of 70 (0.686) and 9 of 32 (0.281). The newer facts led the model to make half again as many checkable claims at about the same accuracy; the gap between the two grounded conditions is inside the 95% intervals ([0.616, 0.832] and [0.664, 0.836]).
 
 ## Design
 
@@ -54,8 +55,8 @@ jarvis-chess --http          # Streamable HTTP on 127.0.0.1:8772
 
 ## Next
 
-- Faithfulness eval, second run: the `grounded_current` condition is built (`evals/faithfulness.py`: same frozen review, each key moment's facts recomputed by today's rules) but not yet scored; `evals/results/` holds only the first run (`grounded` and `ungrounded`). `scripts/eval_with_local_llm.sh` runs all three conditions as a conductor job, saving each row as it finishes so a killed run resumes. Then update the numbers above and rebuild the replay page.
-- Faithfulness eval, claim types: since 0.8.1 the eval prompt asks for all twelve types the checker judges (adding `loses_material`, `overloaded`, `discovered_attack` and `mate_threat`; a test keeps prompt and checker in step). Not yet re-run: scores from earlier runs used the eight-type prompt and are not comparable with runs after this change.
+- Faithfulness eval, more runs: `scripts/eval_with_local_llm.sh` runs all three conditions as a conductor job (starts and stops the 35B, saves each row, resumes a killed run). A rerun at several seeds would tell whether `grounded_current` really beats `grounded`.
+- Faithfulness eval, claim types: since 0.8.1 the eval prompt asks for all twelve types the checker judges (adding `loses_material`, `overloaded`, `discovered_attack` and `mate_threat`; a test keeps prompt and checker in step). The second run above uses it; the first run used the eight-type prompt and is not comparable.
 - Faithfulness eval, by hand: label the free-text statements, audit the model's own claim extraction, and run the same frozen set on other models.
 - Maia-2 in place of Maia-1: one network for every rating instead of nine bands from 1100 to 1900, and stronger human-move prediction. Maia-1 is wired in now (`analyse_position(..., rating=1500)`; set `MAIA_LC0` and `MAIA_NETS`).
 - Put the replay page on my site (the page is built: `scripts/replay_page.py`).
