@@ -157,3 +157,19 @@ def test_new_claim_types():
 def test_cheap_pin_to_a_defended_piece_is_not_listed():
     # Qe2 "pins" the e5 pawn to the knight on e6, but the knight is defended and worth less than the queen
     assert facts(chess.Board("4k3/3p4/4n3/4p3/8/8/4Q3/4K3 w - - 0 1"))["pinned_to_a_more_valuable_piece"] == []
+
+
+def test_capture_that_promotes_counts_the_new_queen():
+    # bxa8=Q takes a rook and makes a queen: 5 + 8
+    assert analysis.see(chess.Board("r3k3/1P6/8/8/8/8/8/4K3 w - - 0 1"), chess.A8) == 13
+    # Nb6 recaptures the new queen: White still wins rook for pawn
+    assert analysis.see(chess.Board("r3k3/1P6/1n6/8/8/8/8/4K3 w - - 0 1"), chess.A8) == 4
+
+
+def test_en_passant_capture():
+    f = facts(chess.Board("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"))
+    assert f["loses_material_to_capture"] == ["Black pawn on d5: White wins 1 by capturing"]
+    # c7 retakes on d6, so en passant only trades pawns
+    assert analysis.see(chess.Board("4k3/2p5/8/3pP3/8/8/8/4K3 w - d6 0 1"), chess.D5) == 0
+    # without the en passant right the pawn is safe
+    assert analysis.see(chess.Board("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1"), chess.D5) == 0

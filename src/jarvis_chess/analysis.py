@@ -78,24 +78,32 @@ def _can_capture(board: chess.Board, frm: int, sq: int) -> bool:
     return True
 
 
-def see(board: chess.Board, sq: int) -> int:
-    """Static exchange evaluation: the material the opponent of the piece on sq wins by starting a
-    capture sequence there, each side taking with its cheapest piece and free to stop at any point.
-    0 means taking does not win material. Pieces behind the first attacker (x-rays) join in as the
-    line opens; pinned pieces and a king walking into a defended square do not take part."""
-    target = board.piece_at(sq)
-    if target is None or target.piece_type == chess.KING:
-        return 0
-    b = board.copy(stack=False)
-    side, on_square, gains = not target.color, VALUES[target.piece_type], []
+def _ep_capturers(board: chess.Board, sq: int) -> list[int]:
+    """Squares of pawns that can legally take the pawn on sq en passant right now."""
+    if board.ep_square is None or board.piece_type_at(sq) != chess.PAWN:
+        return []
+    behind = sq + (-8 if board.color_at(sq) == chess.WHITE else 8)
+    if behind != board.ep_square:
+        return []
+    return [m.from_square for m in board.legal_moves if board.is_en_passant(m)]
+
+
+def _exchange(b: chess.Board, sq: int, side: bool, on_square: int) -> int:
+    """Value for `side` of starting captures on sq, where the piece there is worth on_square."""
+    gains = []
     while True:
         cands = [a for a in b.attackers(side, sq) if _can_capture(b, a, sq)]
         if not cands:
             break
         a = min(cands, key=lambda x: (b.piece_at(x).piece_type == chess.KING, VALUES[b.piece_at(x).piece_type]))
         mover = b.piece_at(a)
-        gains.append(on_square)
         b.remove_piece_at(a)
+        if mover.piece_type == chess.PAWN and chess.square_rank(sq) in (0, 7):
+            # Capturing onto the last rank promotes: the pawn becomes a queen worth 8 more.
+            gains.append(on_square + VALUES[chess.QUEEN] - VALUES[chess.PAWN])
+            mover = chess.Piece(chess.QUEEN, mover.color)
+        else:
+            gains.append(on_square)
         b.set_piece_at(sq, mover)
         if mover.piece_type == chess.KING:
             break
@@ -104,6 +112,24 @@ def see(board: chess.Board, sq: int) -> int:
     for g in reversed(gains):
         v = max(0, g - v)
     return v
+
+
+def see(board: chess.Board, sq: int) -> int:
+    """Static exchange evaluation: the material the opponent of the piece on sq wins by starting a
+    capture sequence there, each side taking with its cheapest piece and free to stop at any point.
+    0 means taking does not win material. Pieces behind the first attacker (x-rays) join in as the
+    line opens; pinned pieces and a king walking into a defended square do not take part. A pawn
+    taking on the last rank promotes to a queen, and a pawn that has just moved two squares can be
+    taken en passant (the exchange then continues on the square behind it)."""
+    target = board.piece_at(sq)
+    if target is None or target.piece_type == chess.KING:
+        return 0
+    best = _exchange(board.copy(stack=False), sq, not target.color, VALUES[target.piece_type])
+    for frm in _ep_capturers(board, sq):
+        b = board.copy(stack=False)
+        b.push(chess.Move(frm, board.ep_square))
+        best = max(best, VALUES[chess.PAWN] - _exchange(b, board.ep_square, target.color, VALUES[chess.PAWN]))
+    return best
 
 
 def _relative_pins(board: chess.Board) -> list[str]:
@@ -150,6 +176,11 @@ def facts(board: chess.Board) -> dict:
         if board.is_pinned(piece.color, sq):
             pinned.append(f"{NAMES[piece.piece_type]} {chess.square_name(sq)}")
         if not attackers:
+            ep_gain = see(board, sq)            # only en passant can take it
+            if ep_gain > 0:
+                who = "White" if piece.color else "Black"
+                loses.append(f"{who} pawn on {chess.square_name(sq)}: {'Black' if piece.color else 'White'} "
+                             f"wins {ep_gain} by capturing")
             continue
         who = "White" if piece.color else "Black"
         label = f"{who} {NAMES[piece.piece_type]} on {chess.square_name(sq)}"
