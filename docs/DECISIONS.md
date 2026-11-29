@@ -200,10 +200,9 @@ A flat 300 centipawn rule would call all three 300 centipawn moves blunders and 
 - **`facts()` now counts out exchanges, but is still static.** `see()` plays the capture sequence on one square (cheapest attacker first, x-ray pieces joining as lines open, absolutely pinned pieces only along the pin line, a king never taking into a defended square) and `loses_material_to_capture` lists every piece that loses material that way. `pinned_to_a_more_valuable_piece` adds pins to the queen, rook or minor piece behind, and `overloaded_defenders` names a piece that is the only defender of two attacked pieces. Still not seen: threats created by the capture itself (a recapture that allows mate, a discovered attack), en passant, and promotion during the sequence. "Hanging" keeps its meaning (attacked, no defenders) and now needs an attacker that can legally take.
 - **Fixed: king attackers.** A defended piece attacked only by the enemy king used to be reported as attacked by a cheaper piece (the king has value 0 in `VALUES`, but cannot capture a defended piece). `facts()` now ignores the king when comparing attacker values; `test_king_is_not_a_cheaper_attacker` covers it with FEN `8/8/8/8/8/3qk3/3r4/3K4 w - - 0 1`.
 - **Average centipawn loss caps evaluations at ±1000 cp**, as Lichess does: a move that walks into mate counts as at most 1000 lost, not zero (before 0.5.0 mate-scored moves were left out, which flattered the side that blundered into mate).
-- **Average centipawn loss ignores mate-scored moves** (decision 3), so it understates the cost of missed mates.
 - **Shallow, hardware-dependent search** (decision 7). Grades near a threshold can change between machines.
 - **Shared process state in HTTP mode** (decision 8), and no authentication on that transport.
-- **No tests for the network path** to Lichess and Chess.com, and no retry on failure.
+- **Fixed: network path.** Lichess and Chess.com requests retry with backoff, and offline tests in `tests/test_sources.py` cover both sites (0.5.0).
 - **Planned, per the README:** Maia-2 for "what would a human at this rating play" next to Stockfish's best move, and an interactive board on the author's site that replays a reviewed game with each AI claim marked true or false.
 
 ## Questions a reviewer might ask
